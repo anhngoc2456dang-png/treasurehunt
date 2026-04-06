@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Easy Treasure Hunt - Game Học Tiếng Anh</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+</head>
+<body class="bg-amber-50 font-sans text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // 1. Dữ liệu trò chơi
+        const ANIMAL_DATA = [
+            { ko: '고양이', en: 'cat', emoji: '🐱' }, { ko: '개', en: 'dog', emoji: '🐶' },
+            { ko: '돼지', en: 'pig', emoji: '🐷' }, { ko: '소', en: 'cow', emoji: '🐮' },
+            { ko: '오리', en: 'duck', emoji: '🦆' }, { ko: '물고기', en: 'fish', emoji: '🐟' },
+            { ko: '사자', en: 'lion', emoji: '🦁' }, { ko: '호랑이', en: 'tiger', emoji: '🐯' },
+            { ko: '코끼리', en: 'elephant', emoji: '🐘' }, { ko: '원숭이', en: 'monkey', emoji: '🐒' },
+            { ko: '토끼', en: 'rabbit', emoji: '🐰' }, { ko: '곰', en: 'bear', emoji: '🐻' },
+            { ko: '닭', en: 'chicken', emoji: '🐔' }, { ko: '양', en: 'sheep', emoji: '🐑' },
+            { ko: '말', en: 'horse', emoji: '🐴' }
+        ];
+
+        // 2. Cấu hình Firebase (Thay bằng thông tin của bạn nếu cần)
+        const firebaseConfig = {
+            apiKey: "AIzaSyAtbcuUs_3raqH-fIoDhc8poetNtGSu9JU",
+            authDomain: "treasure-hunt-8a837.firebaseapp.com",
+            projectId: "treasure-hunt-8a837",
+            storageBucket: "treasure-hunt-8a837.firebasestorage.app",
+            messagingSenderId: "225078665924",
+            appId: "1:225078665924:web:b811ff3f911ebd50521f91"
+        };
+
+        // Khởi tạo Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        function App() {
+            const [gameState, setGameState] = useState('start'); // start, playing, gameover, ranking
+            const [questions, setQuestions] = useState([]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [score, setScore] = useState(0);
+            const [level, setLevel] = useState(1);
+            const [userInput, setUserInput] = useState('');
+            const [feedback, setFeedback] = useState({ type: null, message: '' });
+            const [nickname, setNickname] = useState('');
+            const [leaderboard, setLeaderboard] = useState([]);
+            const inputRef = useRef(null);
+
+            // Bắt đầu game
+            const startGame = () => {
+                const shuffled = [...ANIMAL_DATA].sort(() => Math.random() - 0.5);
+                setQuestions(shuffled);
+                setCurrentIndex(0);
+                setScore(0);
+                setLevel(1);
+                setUserInput('');
+                setFeedback({ type: null, message: '' });
+                setGameState('playing');
+            };
+
+            // Kiểm tra đáp án
+            const handleCheck = (e) => {
+                if (e) e.preventDefault();
+                const current = questions[currentIndex];
+                if (userInput.trim().toLowerCase() === current.en.toLowerCase()) {
+                    const newScore = score + 1;
+                    setScore(newScore);
+                    setLevel(Math.min(5, Math.floor(newScore / 3) + 1));
+                    setFeedback({ type: 'correct', message: 'Chính xác! 🎉' });
+                    
+                    setTimeout(() => {
+                        if (currentIndex + 1 < questions.length) {
+                            setCurrentIndex(currentIndex + 1);
+                            setUserInput('');
+                            setFeedback({ type: null, message: '' });
+                        } else {
+                            setGameState('gameover');
+                        }
+                    }, 1000);
+                } else {
+                    setFeedback({ type: 'wrong', message: `Sai rồi! Đáp án là: ${current.en}` });
+                    setTimeout(() => setGameState('gameover'), 1500);
+                }
+            };
+
+            // Lưu điểm vào Firebase
+            const saveScore = async () => {
+                if (!nickname.trim()) return;
+                try {
+                    await db.collection('easy_animal_quiz').add({
+                        nickname: nickname,
+                        score: score,
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                    loadRanking();
+                } catch (err) {
+                    console.error("Lỗi lưu điểm:", err);
+                    loadRanking();
+                }
+            };
+
+            // Tải bảng xếp hạng
+            const loadRanking = async () => {
+                const snapshot = await db.collection('easy_animal_quiz').orderBy('score', 'desc').limit(10).get();
+                const data = snapshot.docs.map(doc => doc.data());
+                setLeaderboard(data);
+                setGameState('ranking');
+            };
+
+            return (
+                <div className="min-h-screen flex items-center justify-center p-4">
+                    <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border-4 border-amber-200">
+                        
+                        {/* Header */}
+                        <div className="bg-amber-400 p-6 text-center text-white">
+                            <h1 className="text-3xl font-black italic">EASY TREASURE HUNT</h1>
+                            <p className="font-bold opacity-90">Săn tìm kho báu từ vựng 🦁</p>
+                        </div>
+
+                        <div className="p-8">
+                            {/* Màn hình khởi đầu */}
+                            {gameState === 'start' && (
+                                <div className="text-center">
+                                    <div className="text-9xl mb-8 animate-bounce">🗺️</div>
+                                    <button onClick={startGame} className="w-full bg-amber-500 hover:bg-amber-600 text-white font-black py-4 rounded-2xl text-xl shadow-lg transition-transform active:scale-95">
+                                        BẮT ĐẦU CHƠI
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Màn hình đang chơi */}
+                            {gameState === 'playing' && (
+                                <div className="space-y-6 text-center">
+                                    <div className="flex justify-between font-bold text-amber-700 bg-amber-50 p-3 rounded-xl">
+                                        <span>Lv.{level}</span>
+                                        <span>{currentIndex + 1}/{questions.length}</span>
+                                        <span className="text-emerald-600">Điểm: {score}</span>
+                                    </div>
+                                    <div className="text-9xl">{questions[currentIndex].emoji}</div>
+                                    <h2 className="text-4xl font-black">"{questions[currentIndex].ko}"</h2>
+                                    <form onSubmit={handleCheck} className="space-y-4">
+                                        <input 
+                                            autoFocus
+                                            type="text" 
+                                            value={userInput}
+                                            onChange={(e) => setUserInput(e.target.value)}
+                                            placeholder="Nhập tiếng Anh..."
+                                            className="w-full p-4 text-2xl text-center border-4 border-slate-200 rounded-2xl focus:border-amber-400 outline-none"
+                                        />
+                                        <button type="submit" className="w-full bg-slate-800 text-white font-bold py-4 rounded-2xl text-lg">
+                                            KIỂM TRA
+                                        </button>
+                                    </form>
+                                    {feedback.type && (
+                                        <div className={`p-3 rounded-xl font-bold ${feedback.type === 'correct' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
+                                            {feedback.message}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Màn hình Game Over */}
+                            {gameState === 'gameover' && (
+                                <div className="text-center space-y-6">
+                                    <h2 className="text-3xl font-black text-rose-500">KẾT THÚC!</h2>
+                                    <div className="bg-amber-50 p-6 rounded-2xl border-2 border-amber-100">
+                                        <p className="font-bold text-slate-500 uppercase tracking-widest text-sm">Điểm của bạn</p>
+                                        <p className="text-7xl font-black text-amber-500">{score}</p>
+                                    </div>
+                                    <input 
+                                        type="text" 
+                                        placeholder="Nhập tên của bạn" 
+                                        className="w-full p-4 border-2 rounded-xl text-center font-bold"
+                                        onChange={(e) => setNickname(e.target.value)}
+                                    />
+                                    <button onClick={saveScore} className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl">
+                                        LƯU ĐIỂM & XẾP HẠNG
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Bảng xếp hạng */}
+                            {gameState === 'ranking' && (
+                                <div className="space-y-4">
+                                    <h2 className="text-2xl font-black text-center mb-4">🏆 BẢNG XẾP HẠNG</h2>
+                                    <div className="space-y-2 max-h-60 overflow-y-auto">
+                                        {leaderboard.map((item, idx) => (
+                                            <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border">
+                                                <span className="font-bold text-slate-500">{idx + 1}. {item.nickname}</span>
+                                                <span className="font-black text-amber-600">{item.score}đ</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <button onClick={startGame} className="w-full bg-amber-500 text-white font-black py-4 rounded-2xl mt-4">
+                                        CHƠI LẠI
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
